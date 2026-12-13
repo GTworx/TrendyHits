@@ -16,7 +16,7 @@
   targetPort = 5173
   port = 8888
 
-# Root: Turkish browsers -> /tr/, everyone else -> /en/
+# Root: browsers in a supported language -> /<lang>/, everyone else -> /en/
 [[redirects]]
   from = "/"
   to = "/tr/"
@@ -26,18 +26,78 @@
 
 [[redirects]]
   from = "/"
+  to = "/sv/"
+  status = 302
+  force = true
+  conditions = { Language = ["sv"] }
+
+[[redirects]]
+  from = "/"
+  to = "/de/"
+  status = 302
+  force = true
+  conditions = { Language = ["de"] }
+
+[[redirects]]
+  from = "/"
+  to = "/fr/"
+  status = 302
+  force = true
+  conditions = { Language = ["fr"] }
+
+[[redirects]]
+  from = "/"
+  to = "/it/"
+  status = 302
+  force = true
+  conditions = { Language = ["it"] }
+
+[[redirects]]
+  from = "/"
+  to = "/es/"
+  status = 302
+  force = true
+  conditions = { Language = ["es"] }
+
+[[redirects]]
+  from = "/"
   to = "/en/"
   status = 302
   force = true
 
-# SPA fallback: both language routes load the same index.html, language is read from the URL
+# SPA fallback: every language route loads the same index.html, language is read from the URL
+[[redirects]]
+  from = "/en/*"
+  to = "/index.html"
+  status = 200
+
 [[redirects]]
   from = "/tr/*"
   to = "/index.html"
   status = 200
 
 [[redirects]]
-  from = "/en/*"
+  from = "/sv/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/de/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/fr/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/it/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/es/*"
   to = "/index.html"
   status = 200
 

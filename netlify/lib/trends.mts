@@ -5,8 +5,19 @@ export interface TrackRecord {
   id: string;
   track: string;
   artist: string;
-  region: 'GLOBAL' | 'TR';
+  region: string;
 }
+
+// trends.json list -> region stored with likes (keep in sync with scripts/agents/lib/markets.mjs)
+const REGIONS: Record<string, string> = {
+  global_trends: 'GLOBAL',
+  turkey_trends: 'TR',
+  sweden_trends: 'SE',
+  germany_trends: 'DE',
+  france_trends: 'FR',
+  italy_trends: 'IT',
+  spain_trends: 'ES',
+};
 
 let cache: { at: number; tracks: Map<string, TrackRecord> } | null = null;
 const TTL_MS = 60_000;
@@ -26,8 +37,9 @@ export async function getTracks(origin: string): Promise<Map<string, TrackRecord
   if (cache && Date.now() - cache.at < TTL_MS) return cache.tracks;
   const trends = await loadTrends(origin);
   const tracks = new Map<string, TrackRecord>();
-  for (const t of trends.global_trends ?? []) tracks.set(t.id, { ...t, region: 'GLOBAL' });
-  for (const t of trends.turkey_trends ?? []) tracks.set(t.id, { ...t, region: 'TR' });
+  for (const [key, region] of Object.entries(REGIONS)) {
+    for (const t of trends[key] ?? []) if (!tracks.has(t.id)) tracks.set(t.id, { ...t, region });
+  }
   cache = { at: Date.now(), tracks };
   return tracks;
 }

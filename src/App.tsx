@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n, type TranslationKey } from './i18n';
 import type { LikesMap, Track, TrendsData } from './types';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
-import { TrendColumn } from './components/TrendColumn';
+import { MarketTabs } from './components/MarketTabs';
+import { PlayerControls } from './components/PlayerControls';
+import { TrendPanel } from './components/TrendPanel';
 import { NewsletterForm } from './components/NewsletterForm';
 import { usePreviewPlayer } from './hooks/usePreviewPlayer';
+import { DEFAULT_MARKET, MARKETS, isMarketId, type MarketId } from './markets';
 
 const LIKED_KEY = 'trendyhits.liked';
 const SOURCES = ['Spotify', 'Billboard', 'Apple Music', 'YouTube Music'];
@@ -18,6 +21,11 @@ function readLiked(): Set<string> {
   }
 }
 
+const marketFromHash = (): MarketId | null => {
+  const h = window.location.hash.slice(1);
+  return isMarketId(h) ? h : null;
+};
+
 function writeLiked(ids: Set<string>) {
   try {
     localStorage.setItem(LIKED_KEY, JSON.stringify([...ids]));
@@ -27,26 +35,41 @@ function writeLiked(ids: Set<string>) {
 }
 
 export function App() {
-  const { t, locale } = useI18n();
+  const { t, lang, locale } = useI18n();
   const [data, setData] = useState<TrendsData | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [likes, setLikes] = useState<LikesMap>({});
   const [likedIds, setLikedIds] = useState<Set<string>>(readLiked);
   const [toast, setToast] = useState<TranslationKey | null>(null);
   const showPreviewError = useCallback(() => setToast('track.previewError'), []);
-  const { playingId, progress, toggle, toggleAll, queueActive } = usePreviewPlayer(showPreviewError);
-  const onTogglePlay = useCallback((track: Track) => track.preview_url && toggle(track.id, track.preview_url), [toggle]);
+  const { currentId, isPlaying, progress, queueKey, repeat, setRepeat, toggleTrack, toggleList } =
+    usePreviewPlayer(showPreviewError);
 
-  // Every track with a preview, global list first, duplicates removed.
-  const allPreviews = useMemo(() => {
-    if (!data) return [];
-    const seen = new Set<string>();
-    return [...data.global_trends, ...data.turkey_trends].flatMap((tr) => {
-      if (!tr.preview_url || seen.has(tr.id)) return [];
-      seen.add(tr.id);
-      return [{ id: tr.id, url: tr.preview_url }];
-    });
-  }, [data]);
+  // Selected country tab: from the URL hash (#se) once picked, otherwise the visitor's language's country.
+  const [chosenMarket, setChosenMarket] = useState<MarketId | null>(marketFromHash);
+  useEffect(() => {
+    const onHash = () => setChosenMarket(marketFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const selectMarket = useCallback((id: MarketId) => {
+    setChosenMarket(id);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${id}`);
+  }, []);
+
+  const markets = useMemo(() => MARKETS.filter((m) => data?.[m.key]?.length), [data]);
+  const preferred = chosenMarket ?? DEFAULT_MARKET[lang];
+  const market = markets.find((m) => m.id === preferred) ?? markets[0];
+  const tracks = useMemo(() => (market && data?.[market.key]) || [], [data, market]);
+  const previews = useMemo(
+    () => tracks.flatMap((tr) => (tr.preview_url ? [{ id: tr.id, url: tr.preview_url }] : [])),
+    [tracks],
+  );
+
+  const onTogglePlay = useCallback(
+    (track: Track) => market && track.preview_url && toggleTrack({ id: track.id, url: track.preview_url }, market.id),
+    [market, toggleTrack],
+  );
 
   useEffect(() => {
     fetch('/data/trends.json', { cache: 'no-cache' })
@@ -120,23 +143,29 @@ export function App() {
           </div>
           <LanguageSwitcher />
         </div>
+        {market && (
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <MarketTabs
+              markets={markets}
+              selected={market.id}
+              onSelect={selectMarket}
+              playingMarket={queueKey}
+              isPlaying={isPlaying}
+            />
+            <PlayerControls
+              active={queueKey === market.id && currentId !== null}
+              isPlaying={isPlaying}
+              count={previews.length}
+              onToggle={() => toggleList(market.id, previews)}
+              repeat={repeat}
+              onRepeatChange={setRepeat}
+            />
+          </div>
+        )}
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <h1 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">{t('app.tagline')}</h1>
-          {allPreviews.length > 0 && (
-            <button
-              type="button"
-              onClick={() => toggleAll(allPreviews)}
-              aria-pressed={queueActive}
-              className="inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-gradient-to-r from-rose-500 to-indigo-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 sm:self-auto"
-            >
-              <span aria-hidden="true">{queueActive ? '⏹' : '▶'}</span>
-              {queueActive ? t('player.stopAll') : `${t('player.playAll')} (${allPreviews.length})`}
-            </button>
-          )}
-        </div>
+        <h1 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">{t('app.tagline')}</h1>
 
         {loadError && (
           <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
@@ -145,34 +174,23 @@ export function App() {
         )}
         {!data && !loadError && <p className="mt-6 animate-pulse text-zinc-500">{t('state.loading')}</p>}
 
-        {data && (
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <TrendColumn
-              title={t('lists.global')}
-              subtitle={t('lists.globalSubtitle')}
-              tracks={data.global_trends}
+        {data && market && (
+          <div className="mx-auto mt-6 max-w-3xl">
+            <TrendPanel
+              market={market}
+              tracks={tracks}
               likes={likes}
               likedIds={likedIds}
               onLike={onLike}
-              playingId={playingId}
-              progress={progress}
-              onTogglePlay={onTogglePlay}
-            />
-            <TrendColumn
-              title={t('lists.turkey')}
-              subtitle={t('lists.turkeySubtitle')}
-              tracks={data.turkey_trends}
-              likes={likes}
-              likedIds={likedIds}
-              onLike={onLike}
-              playingId={playingId}
+              currentId={currentId}
+              isPlaying={isPlaying}
               progress={progress}
               onTogglePlay={onTogglePlay}
             />
           </div>
         )}
 
-        <div className="mt-10">
+        <div className="mx-auto mt-10 max-w-3xl">
           <NewsletterForm />
         </div>
       </main>

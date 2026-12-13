@@ -1,24 +1,42 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import tr from './tr.json';
 import en from './en.json';
+import sv from './sv.json';
+import de from './de.json';
+import fr from './fr.json';
+import it from './it.json';
+import es from './es.json';
 
-export type Lang = 'tr' | 'en';
+export type Lang = 'tr' | 'en' | 'sv' | 'de' | 'fr' | 'it' | 'es';
 export type TranslationKey = keyof typeof en;
 
-export const LANGS: Lang[] = ['tr', 'en'];
-const dictionaries: Record<Lang, Record<TranslationKey, string>> = { tr, en };
-const LOCALES: Record<Lang, string> = { tr: 'tr-TR', en: 'en-US' };
+export const LANGS: Lang[] = ['en', 'tr', 'sv', 'de', 'fr', 'it', 'es'];
+/** Each language's own name, shown in the language picker. */
+export const LANG_NAMES: Record<Lang, string> = {
+  en: 'English',
+  tr: 'Türkçe',
+  sv: 'Svenska',
+  de: 'Deutsch',
+  fr: 'Français',
+  it: 'Italiano',
+  es: 'Español',
+};
+const dictionaries: Record<Lang, Record<TranslationKey, string>> = { tr, en, sv, de, fr, it, es };
+const LOCALES: Record<Lang, string> = { tr: 'tr-TR', en: 'en-US', sv: 'sv-SE', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', es: 'es-ES' };
 const STORAGE_KEY = 'trendyhits.lang';
+const LANG_PREFIX = new RegExp(`^/(${LANGS.join('|')})(?=/|$)`);
+
+const isLang = (v: unknown): v is Lang => LANGS.includes(v as Lang);
 
 export function langFromPath(pathname: string): Lang | null {
   const seg = pathname.split('/')[1];
-  return seg === 'tr' || seg === 'en' ? seg : null;
+  return isLang(seg) ? seg : null;
 }
 
 function readStoredLang(): Lang | null {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return v === 'tr' || v === 'en' ? v : null;
+    return isLang(v) ? v : null;
   } catch {
     return null;
   }
@@ -34,7 +52,8 @@ function storeLang(lang: Lang) {
 
 /** Used only when the URL has no language prefix (e.g. `vite` dev without Netlify redirects). */
 export function detectLang(): Lang {
-  return readStoredLang() ?? (navigator.language?.toLowerCase().startsWith('tr') ? 'tr' : 'en');
+  const browser = (navigator.languages ?? [navigator.language]).map((l) => l?.slice(0, 2).toLowerCase()).find(isLang);
+  return readStoredLang() ?? browser ?? 'en';
 }
 
 function applyDocumentMeta(lang: Lang) {
@@ -76,7 +95,7 @@ export function I18nProvider({ initialLang, children }: { initialLang: Lang; chi
   }, []);
 
   const setLang = useCallback((next: Lang) => {
-    const rest = window.location.pathname.replace(/^\/(tr|en)(?=\/|$)/, '');
+    const rest = window.location.pathname.replace(LANG_PREFIX, '');
     window.history.pushState(null, '', `/${next}${rest || '/'}${window.location.search}${window.location.hash}`);
     setLangState(next);
   }, []);
