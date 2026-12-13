@@ -13,6 +13,8 @@
   "track.play": "Önizlemeyi dinle",
   "track.pause": "Durdur",
   "track.openApple": "Apple Music'te aç",
+  "player.playAll": "Tüm önizlemeleri çal",
+  "player.stopAll": "Durdur",
   "track.previewError": "Önizleme oynatılamadı.",
   "state.loading": "Listeler yükleniyor…",
   "state.error": "Trend verisi yüklenemedi. Lütfen sayfayı yenile.",
