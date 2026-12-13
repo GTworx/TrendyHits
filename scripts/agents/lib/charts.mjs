@@ -60,6 +60,12 @@ async function youtubeTrendingTR(limit = 50) {
     .map((m) => ({ rank: Number(m[1]), title: decode(m[2]) }));
 }
 
+// Local markets: the top 100 so there are enough domestic artists to fill a list.
+const localTools = (cc, label) => [
+  { source: `Spotify ${label} (daily)`, run: () => spotifyDaily(cc, 100) },
+  { source: `Apple Music ${label}`, run: () => appleMusic(cc, 100) },
+];
+
 export const CHART_TOOLS = {
   global: [
     { source: 'Spotify Global (daily)', run: () => spotifyDaily('global') },
@@ -72,6 +78,11 @@ export const CHART_TOOLS = {
     { source: 'Apple Music TR', run: () => appleMusic('tr') },
     { source: 'YouTube TR (trending)', run: () => youtubeTrendingTR() },
   ],
+  se: localTools('se', 'SE'),
+  de: localTools('de', 'DE'),
+  fr: localTools('fr', 'FR'),
+  it: localTools('it', 'IT'),
+  es: localTools('es', 'ES'),
 };
 
 /** Runs every tool for a region in parallel; failures are reported but don't abort the run. */

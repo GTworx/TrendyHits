@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Orchestrator Agent: runs the Global + TR research agents in parallel, hands their output to the
-// Formatter/Validator agent, adds artwork + audio previews (Media Enricher), validates deterministically
-// and writes public/data/trends.json.
+// Orchestrator Agent: runs one research agent per market (Global, Türkiye, Sweden, Germany, France, Italy, Spain),
+// hands each result to the Formatter/Validator agent, adds artwork + audio previews (Media Enricher),
+// validates deterministically and writes public/data/trends.json.
 //
 //   npm run agents:trends                 # research + write public/data/trends.json
 //   npm run agents:trends -- --dry-run    # research, print summary, don't write
-//   npm run agents:trends -- --table --lang=tr   # print the side-by-side Markdown table (chat/preview mode)
+//   npm run agents:trends -- --table --lang=tr   # print the Global/TR side-by-side Markdown table (chat/preview mode)
 //   npm run agents:trends -- --media-only # only run the Media Enricher on the current trends.json
 //   npm run agents:trends -- --no-media   # skip artwork / preview lookup
+//   npm run agents:trends -- --markets=se,de   # research only these markets, keep the others from trends.json
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { args, argValue, log } from './lib/env.mjs';
@@ -16,25 +17,30 @@ import { ORCHESTRATOR_PROMPT } from './lib/prompts.mjs';
 import { normalizeList, slugify, validateTrends } from './lib/normalize.mjs';
 import { fetchCharts } from './lib/charts.mjs';
 import { enrichMedia } from './lib/media.mjs';
+import { MARKETS, NOTE_LANGS } from './lib/markets.mjs';
 
 const OUT = 'public/data/trends.json';
 const TARGET = Number(argValue('count', 25));
+const CONCURRENCY = Number(argValue('concurrency', 3));
 const today = new Date().toISOString().slice(0, 10);
+const REQUIRED = new Set(['global', 'tr']);
 
-const RESEARCHERS = {
-  global: {
-    name: 'GlobalAgent',
-    task: `Global Music Trend Agent (Araştırmacı 1) olarak yalnızca WORKFLOW adım 1'i (GLOBAL RESEARCH) uygula.
+function researchTask(m) {
+  if (m.id === 'global') {
+    return `Global Music Trend Agent (Araştırmacı 1) olarak yalnızca WORKFLOW adım 1'i (GLOBAL RESEARCH) uygula.
 Bugünün tarihi: ${today}. Güncel listeler: Spotify Top 50 Global, Billboard Hot 100, Apple Music (US/UK).
-Listelerde en üst sıralarda olan ve kesişen ${TARGET + 5} yabancı parçayı popülerliğe göre sırala.`,
-  },
-  tr: {
-    name: 'TRAgent',
-    task: `TR Music Trend Agent (Araştırmacı 2) olarak yalnızca WORKFLOW adım 2'yi (TÜRKİYE RESEARCH) uygula.
+Listelerde en üst sıralarda olan ve kesişen ${TARGET + 5} yabancı parçayı popülerliğe göre sırala.`;
+  }
+  if (m.id === 'tr') {
+    return `TR Music Trend Agent (Araştırmacı 2) olarak yalnızca WORKFLOW adım 2'yi (TÜRKİYE RESEARCH) uygula.
 Bugünün tarihi: ${today}. Güncel listeler: Spotify Top 50 Türkiye, Apple Music Türkiye, YouTube Türkiye trendler.
-Türkiye'de şu an en çok dinlenen ${TARGET + 5} YERLİ (Türk sanatçı / Türkçe) parçayı popülerliğe göre sırala.`,
-  },
-};
+Türkiye'de şu an en çok dinlenen ${TARGET + 5} YERLİ (Türk sanatçı / Türkçe) parçayı popülerliğe göre sırala.`;
+  }
+  return `${m.name} Music Trend Agent olarak WORKFLOW adım 2'deki (TÜRKİYE RESEARCH) yöntemi ${m.name} için uygula.
+Bugünün tarihi: ${today}. Güncel listeler: Spotify ${m.name} günlük listesi ve Apple Music ${m.name}.
+${m.name}'da şu an en çok dinlenen ${TARGET + 5} YERLİ (${m.local} sanatçı) parçayı popülerliğe göre sırala.
+Yabancı sanatçıların parçalarını ve sezonluk eski klasikleri (ör. yılbaşı şarkıları) alma; yerli sanatçının yabancı konuklu parçası olabilir.`;
+}
 
 const RESEARCH_FORMAT = `
 Yanıtını SADECE bir \`\`\`json kod bloğu olarak ver; başka metin yazma. Şema:
@@ -54,14 +60,14 @@ function groundedOnly(items, charts) {
   });
 }
 
-async function research(region) {
-  const { name, task } = RESEARCHERS[region];
+async function research(m) {
+  const name = `${m.id.toUpperCase()}Agent`;
   log(name, 'fetching chart tools…');
-  const charts = await fetchCharts(region, (source, err) => log(name, `⚠ ${source}: ${err}`));
+  const charts = await fetchCharts(m.id, (source, err) => log(name, `⚠ ${source}: ${err}`));
   if (!charts.length) throw new Error(`${name}: no chart source reachable`);
   log(name, `chart tools: ${charts.map((c) => `${c.source} (${c.items.length})`).join(', ')}`);
 
-  const prompt = `${task}
+  const prompt = `${researchTask(m)}
 
 # CHART TOOL OUTPUT (${today} itibarıyla canlı çekildi — birincil kaynak budur)
 Birden fazla listede üst sıralarda olan parçaları öne al; YouTube başlıklarından sadece müzik videolarını değerlendir.
@@ -87,47 +93,46 @@ ${RESEARCH_FORMAT}`;
   return items;
 }
 
-const TRACK_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    artist: { type: 'STRING' },
-    track: { type: 'STRING' },
-    note_tr: { type: 'STRING' },
-    note_en: { type: 'STRING' },
-    source: { type: 'STRING' },
-  },
-  required: ['artist', 'track', 'note_tr', 'note_en', 'source'],
-};
+const NOTE_FIELDS = NOTE_LANGS.map((l) => `note_${l}`);
 const VALIDATOR_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    global_trends: { type: 'ARRAY', items: TRACK_SCHEMA },
-    turkey_trends: { type: 'ARRAY', items: TRACK_SCHEMA },
+    tracks: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: Object.fromEntries(['artist', 'track', ...NOTE_FIELDS, 'source'].map((f) => [f, { type: 'STRING' }])),
+        required: ['artist', 'track', ...NOTE_FIELDS, 'source'],
+      },
+    },
   },
-  required: ['global_trends', 'turkey_trends'],
+  required: ['tracks'],
 };
 
-async function validate(globalRaw, trRaw) {
-  log('Validator', 'normalizing, de-duplicating, writing TR/EN notes…');
+async function validate(m, raw) {
+  const name = `${m.id.toUpperCase()}Validator`;
+  log(name, 'normalizing, de-duplicating, writing notes in 7 languages…');
+  const scope =
+    m.id === 'global'
+      ? 'Bu GLOBAL liste: herhangi bir ülkenin yalnızca yerelde dinlenen (ör. Türk yerli) parçalarını bırakma.'
+      : `Bu ${m.name.toUpperCase()} listesi: sadece ${m.local} sanatçıların parçalarını bırak, yabancı parçaları çıkar.`;
   const { text } = await generate({
     system: ORCHESTRATOR_PROMPT,
     prompt: `Formatter/Validator Agent olarak WORKFLOW adım 3'ü (VALIDATION & NORMALIZATION) uygula.
-Aşağıda araştırmacı ajanların ham çıktıları var. Görevin:
-- Şarkıcı ve parça adlarının yazımını düzelt (resmi yazım; Türkçe karakterleri koru; "feat." biçimini tutarlı yap). ÇEVİRME.
-- Duplicate parçaları kaldır. Global listede Türk yerli parça, Türkiye listesinde yabancı parça bırakma.
-- Her parça için note_tr (Türkçe) ve note_en (doğal İngilizce) yaz: en fazla 8 kelime, tür + öne çıkan durum.
-- Popülerlik sırasını koru. Her listeden TAM ${TARGET} parça döndür.
+Aşağıda araştırmacı ajanın ham çıktısı var. Görevin:
+- Şarkıcı ve parça adlarının yazımını düzelt (resmi yazım; özgün dildeki karakterleri koru; "feat." biçimini tutarlı yap). ÇEVİRME.
+- Duplicate parçaları kaldır. ${scope}
+- Her parça için şu dillerde kısa not yaz (en fazla 8 kelime, tür + öne çıkan durum), her biri o dilde doğal yazılmış olsun:
+  note_tr (Türkçe), note_en (İngilizce), note_sv (İsveççe), note_de (Almanca), note_fr (Fransızca), note_it (İtalyanca), note_es (İspanyolca).
+- Popülerlik sırasını koru. En fazla ${TARGET} parça döndür.
 - id ve rank alanlarını ÜRETME (kod tarafından atanır).
 
-GLOBAL (ham):
-${JSON.stringify(globalRaw)}
-
-TÜRKİYE (ham):
-${JSON.stringify(trRaw)}`,
+${m.name.toUpperCase()} (ham):
+${JSON.stringify(raw)}`,
     schema: VALIDATOR_SCHEMA,
     temperature: 0.2,
   });
-  return JSON.parse(text);
+  return JSON.parse(text).tracks;
 }
 
 function readPrevious() {
@@ -136,6 +141,23 @@ function readPrevious() {
   } catch {
     return null;
   }
+}
+
+/** Runs async jobs with at most `limit` in flight (keeps Gemini under its per-minute quota). */
+async function pool(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]).then(
+        (value) => ({ status: 'fulfilled', value }),
+        (reason) => ({ status: 'rejected', reason }),
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
 function toTable(data, lang) {
@@ -158,39 +180,62 @@ async function main() {
     return;
   }
 
-  let global_trends;
-  let turkey_trends;
+  const lists = {};
   let last_updated;
 
   if (args.has('--media-only')) {
     if (!previous) throw new Error(`--media-only needs an existing ${OUT}`);
-    ({ global_trends, turkey_trends, last_updated } = previous);
+    for (const m of MARKETS) if (previous[m.key]) lists[m.key] = previous[m.key];
+    last_updated = previous.last_updated;
   } else {
-    log('Orchestrator', `dispatching research agents in parallel (target ${TARGET}/list)`);
-    const [globalRaw, trRaw] = await Promise.all([research('global'), research('tr')]);
+    const only = argValue('markets', '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const selected = only.length ? MARKETS.filter((m) => only.includes(m.id)) : MARKETS;
+    log('Orchestrator', `dispatching ${selected.length} research agents (${CONCURRENCY} at a time, target ${TARGET}/list)`);
 
-    const validated = await validate(globalRaw, trRaw);
-    global_trends = normalizeList(validated.global_trends, 'global', previous?.global_trends);
-    turkey_trends = normalizeList(validated.turkey_trends, 'tr', previous?.turkey_trends);
+    const runMarket = async (m) => {
+      const raw = await research(m);
+      const validated = await validate(m, raw);
+      return normalizeList(validated, m.id, previous?.[m.key]).slice(0, TARGET);
+    };
+    // One retry per market: the model occasionally returns an empty or malformed reply.
+    const results = await pool(selected, CONCURRENCY, (m) =>
+      runMarket(m).catch((e) => {
+        log('Orchestrator', `⚠ ${m.id}: ${e.message.slice(0, 120)} — retrying once`);
+        return runMarket(m);
+      }),
+    );
 
-    // Balance both columns to the same length
-    const count = Math.min(TARGET, global_trends.length, turkey_trends.length);
-    global_trends = global_trends.slice(0, count);
-    turkey_trends = turkey_trends.slice(0, count);
+    for (const m of MARKETS) {
+      const i = selected.indexOf(m);
+      const r = results[i];
+      if (r?.status === 'fulfilled' && r.value.length >= m.min) {
+        lists[m.key] = r.value;
+        continue;
+      }
+      if (r) {
+        const why = r.status === 'rejected' ? r.reason.message : `only ${r.value.length} tracks`;
+        if (REQUIRED.has(m.id) && !previous?.[m.key]) throw new Error(`${m.id}: ${why}`);
+        log('Orchestrator', `⚠ ${m.id}: ${why} — keeping the previous list`);
+      }
+      if (previous?.[m.key]) lists[m.key] = previous[m.key];
+    }
     last_updated = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   }
 
   // Media Enricher: artwork + 30s preview + Apple Music link (sequential because of the iTunes rate limit)
   if (!args.has('--no-media')) {
-    const prevById = new Map([...(previous?.global_trends ?? []), ...(previous?.turkey_trends ?? [])].map((t) => [t.id, t]));
-    const mlog = (m) => log('MediaAgent', m);
+    const prevById = new Map(MARKETS.flatMap((m) => previous?.[m.key] ?? []).map((t) => [t.id, t]));
+    const mlog = (msg) => log('MediaAgent', msg);
     mlog('looking up artwork and audio previews…');
-    global_trends = await enrichMedia(global_trends, 'global', prevById, mlog);
-    turkey_trends = await enrichMedia(turkey_trends, 'tr', prevById, mlog);
+    for (const m of MARKETS) {
+      if (lists[m.key]) lists[m.key] = await enrichMedia(lists[m.key], m.itunes, prevById, (msg) => mlog(`${m.id}: ${msg}`));
+    }
   }
-  const n = global_trends.length;
 
-  const data = { last_updated, global_trends, turkey_trends };
+  const data = { last_updated, ...lists };
   const errors = validateTrends(data);
   if (errors.length) {
     throw new Error(`Validation failed, ${OUT} left untouched:\n  - ${errors.join('\n  - ')}`);
@@ -199,16 +244,19 @@ async function main() {
   const json = JSON.stringify(data, null, 2) + '\n';
   JSON.parse(json); // parse check before writing
 
+  const summary = MARKETS.filter((m) => lists[m.key]).map((m) => `${lists[m.key].length} ${m.id}`).join(' + ');
   if (args.has('--table')) console.log(toTable(data, argValue('lang', 'tr')));
   if (args.has('--dry-run')) {
-    log('Orchestrator', `dry run — ${n} + ${n} tracks, not written`);
+    log('Orchestrator', `dry run — ${summary} tracks, not written`);
     return;
   }
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, json);
-  log('Orchestrator', `✔ wrote ${OUT} (${n} global + ${n} TR)`);
-  log('Orchestrator', `   #1 global: ${global_trends[0].artist} – ${global_trends[0].track}`);
-  log('Orchestrator', `   #1 TR:     ${turkey_trends[0].artist} – ${turkey_trends[0].track}`);
+  log('Orchestrator', `✔ wrote ${OUT} (${summary})`);
+  for (const m of MARKETS) {
+    const top = lists[m.key]?.[0];
+    if (top) log('Orchestrator', `   #1 ${m.id.padEnd(6)} ${top.artist} – ${top.track}`);
+  }
 }
 
 main().catch((e) => {

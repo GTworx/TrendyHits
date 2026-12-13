@@ -10,15 +10,27 @@ const sql = DB_URL ? neon(DB_URL) : null;
 let schemaReady: Promise<unknown> | null = null;
 
 function ensureSchema() {
-  schemaReady ??= sql!`
-    CREATE TABLE IF NOT EXISTS tracks (
-      id          VARCHAR(128) PRIMARY KEY,
-      title       VARCHAR(255) NOT NULL,
-      artist      VARCHAR(255) NOT NULL,
-      region      VARCHAR(10)  NOT NULL CHECK (region IN ('GLOBAL', 'TR')),
-      likes_count INT          NOT NULL DEFAULT 0,
-      updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`;
+  schemaReady ??= (async () => {
+    await sql!`
+      CREATE TABLE IF NOT EXISTS tracks (
+        id          VARCHAR(128) PRIMARY KEY,
+        title       VARCHAR(255) NOT NULL,
+        artist      VARCHAR(255) NOT NULL,
+        region      VARCHAR(10)  NOT NULL,
+        likes_count INT          NOT NULL DEFAULT 0,
+        updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`;
+    // Tables created before the new markets only allowed GLOBAL/TR: widen the region check.
+    await sql!`
+      DO $$ BEGIN
+        ALTER TABLE tracks DROP CONSTRAINT IF EXISTS tracks_region_check;
+        ALTER TABLE tracks ADD CONSTRAINT tracks_region_check CHECK (region IN ('GLOBAL', 'TR', 'SE', 'DE', 'FR', 'IT', 'ES'));
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$`;
+  })().catch((e) => {
+    schemaReady = null; // retry on the next request
+    throw e;
+  });
   return schemaReady;
 }
 

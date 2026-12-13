@@ -6,12 +6,14 @@ interface Props {
   likes: number;
   liked: boolean;
   onLike: (track: Track) => void;
+  /** Loaded in the player (playing or paused) */
+  active: boolean;
   playing: boolean;
   progress: number;
   onTogglePlay: (track: Track) => void;
 }
 
-function Artwork({ track, playing, progress, onTogglePlay }: Pick<Props, 'track' | 'playing' | 'progress' | 'onTogglePlay'>) {
+function Artwork({ track, active, playing, progress, onTogglePlay }: Pick<Props, 'track' | 'active' | 'playing' | 'progress' | 'onTogglePlay'>) {
   const { t } = useI18n();
   const img = track.artwork_url ? (
     <img src={track.artwork_url} alt="" loading="lazy" decoding="async" width={48} height={48} className="h-12 w-12 object-cover" />
@@ -37,14 +39,14 @@ function Artwork({ track, playing, progress, onTogglePlay }: Pick<Props, 'track'
       {img}
       <span
         className={`absolute inset-0 flex items-center justify-center bg-black/45 text-white transition ${
-          playing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+          active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
         }`}
       >
         <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
           {playing ? <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /> : <path d="M8 5.14v13.72L19 12 8 5.14z" />}
         </svg>
       </span>
-      {playing && (
+      {active && (
         <span className="absolute inset-x-0 bottom-0 h-1 bg-white/30">
           <span className="block h-full bg-rose-500 transition-[width] duration-200" style={{ width: `${progress * 100}%` }} />
         </span>
@@ -53,15 +55,15 @@ function Artwork({ track, playing, progress, onTogglePlay }: Pick<Props, 'track'
   );
 }
 
-export function TrackRow({ track, likes, liked, onLike, playing, progress, onTogglePlay }: Props) {
+export function TrackRow({ track, likes, liked, onLike, active, playing, progress, onTogglePlay }: Props) {
   const { t, lang, locale } = useI18n();
-  const note = lang === 'tr' ? track.note_tr : track.note_en;
+  const note = track[`note_${lang}`] || track.note_en;
   const top3 = track.rank <= 3;
 
   return (
     <li
       className={`flex items-center justify-between gap-3 px-4 py-3 transition ${
-        playing ? 'bg-rose-50/70 dark:bg-rose-950/20' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+        active ? 'bg-rose-50/70 dark:bg-rose-950/20' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
       }`}
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -72,7 +74,7 @@ export function TrackRow({ track, likes, liked, onLike, playing, progress, onTog
         >
           {track.rank}
         </span>
-        <Artwork track={track} playing={playing} progress={progress} onTogglePlay={onTogglePlay} />
+        <Artwork track={track} active={active} playing={playing} progress={progress} onTogglePlay={onTogglePlay} />
         <div className="min-w-0">
           {track.apple_music_url ? (
             <a

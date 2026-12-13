@@ -1,4 +1,6 @@
 // Deterministic validation layer that runs after the LLM Formatter/Validator agent.
+import { MARKETS, NOTE_LANGS } from './markets.mjs';
+
 const TR_MAP = { ç: 'c', Ç: 'c', ğ: 'g', Ğ: 'g', ı: 'i', İ: 'i', ö: 'o', Ö: 'o', ş: 's', Ş: 's', ü: 'u', Ü: 'u' };
 
 export function slugify(s) {
@@ -43,25 +45,29 @@ export function normalizeList(items, region, previous = []) {
       rank: out.length + 1,
       artist,
       track,
-      note_tr: limitWords(it.note_tr),
-      note_en: limitWords(it.note_en),
-      source: clean(it.source) || (region === 'tr' ? 'Spotify TR' : 'Spotify Global'),
+      ...Object.fromEntries(NOTE_LANGS.map((l) => [`note_${l}`, limitWords(it[`note_${l}`])])),
+      source: clean(it.source) || `Spotify ${region === 'global' ? 'Global' : region.toUpperCase()}`,
     });
   }
   return out;
 }
 
-export function validateTrends(data, min = 20) {
+// note_tr / note_en are required; the other note languages fall back to note_en in the dashboard.
+const NOTE_FIELDS = ['note_tr', 'note_en'];
+
+/** Global and Turkey are required; the other markets are optional but must be valid when present. */
+export function validateTrends(data) {
   const errors = [];
   if (Number.isNaN(Date.parse(data.last_updated))) errors.push('last_updated is not ISO 8601');
-  for (const listName of ['global_trends', 'turkey_trends']) {
+  for (const { key: listName, min } of MARKETS) {
     const list = data[listName];
+    if (list === undefined && !['global_trends', 'turkey_trends'].includes(listName)) continue;
     if (!Array.isArray(list) || list.length < min) {
       errors.push(`${listName} has ${list?.length ?? 0} tracks (min ${min})`);
       continue;
     }
     list.forEach((t, i) => {
-      for (const f of ['id', 'artist', 'track', 'note_tr', 'note_en', 'source']) {
+      for (const f of ['id', 'artist', 'track', 'source', ...NOTE_FIELDS]) {
         if (typeof t[f] !== 'string' || !t[f]) errors.push(`${listName}[${i}].${f} missing`);
       }
       if (t.rank !== i + 1) errors.push(`${listName}[${i}].rank should be ${i + 1}`);
@@ -70,6 +76,5 @@ export function validateTrends(data, min = 20) {
       }
     });
   }
-  if (data.global_trends?.length !== data.turkey_trends?.length) errors.push('lists are not balanced');
   return errors;
 }

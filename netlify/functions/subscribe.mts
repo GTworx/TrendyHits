@@ -4,7 +4,8 @@ import { baseTagId, kit, languageTagId } from '../../shared/kit.mjs';
 
 export default async (req: Request) => {
   const { email, language } = await req.json().catch(() => ({}));
-  const lang = language === 'en' ? 'en' : 'tr';
+  // Newsletters exist in Turkish and English; every other dashboard language gets the English edition.
+  const lang = language === 'tr' ? 'tr' : 'en';
 
   if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return Response.json({ success: false, error: 'invalid_email' }, { status: 400 });

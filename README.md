@@ -14,11 +14,13 @@ Spec: [`prompt/TrendyHits 1.md`](prompt/TrendyHits%201.md), [`prompt/TrendyHits 
 Orchestrator (scripts/agents/orchestrator.mjs)
 ├── GlobalAgent ─┐  chart tools: Spotify Global (kworb), Billboard Hot 100, Apple Music US/UK
 ├── TRAgent ─────┤  chart tools: Spotify TR (kworb), Apple Music TR, YouTube TR trending
-│                │  (+ Google Search grounding when the Gemini key has quota)
-├── Validator ───┘  spelling, dedupe, note_tr/note_en, stable ids
+├── SE/DE/FR/IT/ES Agents ┤  chart tools: Spotify <country> daily (kworb), Apple Music <country> — local artists only
+│                │  (+ Google Search grounding when the Gemini key has quota; 3 markets at a time)
+├── Validator ───┘  per market: spelling, dedupe, notes in tr/en/sv/de/fr/it/es, stable ids
 └── MediaAgent      iTunes Search: artwork + 30s preview + Apple Music link → public/data/trends.json
 
-Dashboard (Vite + React + TS + Tailwind, /tr/ & /en/) — thumbnails, ▶️ 30s previews, likes
+Dashboard (Vite + React + TS + Tailwind, /en/ /tr/ /sv/ /de/ /fr/ /it/ /es/) — country tabs, thumbnails,
+▶️ 30s previews with per-country Play all / pause & resume / repeat, likes
 ├── GET  /api/likes      netlify/functions/likes.mts
 ├── POST /api/like       netlify/functions/like.mts       → Postgres (or Netlify Blobs fallback)
 └── POST /api/subscribe  netlify/functions/subscribe.mts  → Kit v4 subscriber + language tag
@@ -77,6 +79,8 @@ npx netlify-cli dev          # frontend + functions → http://localhost:8888
 - `npm run dev` runs the frontend only (`/api/*` won't work).
 - `npm run agents:trends -- --table --lang=en` → side-by-side Markdown table preview.
 - `npm run agents:trends -- --media-only` → refresh artwork / previews only (no LLM calls).
+- `npm run agents:trends -- --markets=se,de` → research only these markets; the others are kept from trends.json.
+- Newsletters stay Turkish/English: subscribers on the other languages get the English edition.
 - `npm run agents:newsletter` writes `out/newsletter-{tr,en}.html` and **sends nothing**. `--draft` creates Kit drafts, `--send` schedules the broadcasts.
 
 ### Deploy to Netlify
@@ -96,9 +100,10 @@ Add the secrets/variables listed in the Turkish section above. `update-trends.ym
 ```
 netlify.toml · .env.example · index.html · vite.config.ts
 public/data/trends.json          # Orchestrator output (data contract: TrendyHits 1.md §3)
-src/i18n/{tr,en}.json, index.tsx # translations, t(), useI18n()
-src/components/                  # LanguageSwitcher, TrendColumn, TrackRow, NewsletterForm
-src/hooks/usePreviewPlayer.ts     # single shared <audio> for 30s previews
+src/i18n/{en,tr,sv,de,fr,it,es}.json, index.tsx # translations, t(), useI18n()
+src/markets.ts                   # country tabs (keep in sync with scripts/agents/lib/markets.mjs)
+src/components/                  # LanguageSwitcher, MarketTabs, PlayerControls, TrendPanel, TrackRow, NewsletterForm
+src/hooks/usePreviewPlayer.ts     # single shared <audio>: list queue, pause/resume, repeat
 netlify/functions/               # likes.mts, like.mts, subscribe.mts
 netlify/lib/                     # likes store (Postgres | Blobs), trends loader
 shared/kit.mjs                   # Kit v4 client (functions + newsletter agent)
