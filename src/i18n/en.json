@@ -13,6 +13,8 @@
   "track.play": "Play preview",
   "track.pause": "Pause",
   "track.openApple": "Open in Apple Music",
+  "player.playAll": "Play all previews",
+  "player.stopAll": "Stop",
   "track.previewError": "Couldn't play the preview.",
   "state.loading": "Loading charts…",
   "state.error": "Couldn't load the trend data. Please refresh the page.",

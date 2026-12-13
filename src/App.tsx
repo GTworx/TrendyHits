@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n, type TranslationKey } from './i18n';
 import type { LikesMap, Track, TrendsData } from './types';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
@@ -34,8 +34,19 @@ export function App() {
   const [likedIds, setLikedIds] = useState<Set<string>>(readLiked);
   const [toast, setToast] = useState<TranslationKey | null>(null);
   const showPreviewError = useCallback(() => setToast('track.previewError'), []);
-  const { playingId, progress, toggle } = usePreviewPlayer(showPreviewError);
+  const { playingId, progress, toggle, toggleAll, queueActive } = usePreviewPlayer(showPreviewError);
   const onTogglePlay = useCallback((track: Track) => track.preview_url && toggle(track.id, track.preview_url), [toggle]);
+
+  // Every track with a preview, global list first, duplicates removed.
+  const allPreviews = useMemo(() => {
+    if (!data) return [];
+    const seen = new Set<string>();
+    return [...data.global_trends, ...data.turkey_trends].flatMap((tr) => {
+      if (!tr.preview_url || seen.has(tr.id)) return [];
+      seen.add(tr.id);
+      return [{ id: tr.id, url: tr.preview_url }];
+    });
+  }, [data]);
 
   useEffect(() => {
     fetch('/data/trends.json', { cache: 'no-cache' })
@@ -112,7 +123,20 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <h1 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">{t('app.tagline')}</h1>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <h1 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">{t('app.tagline')}</h1>
+          {allPreviews.length > 0 && (
+            <button
+              type="button"
+              onClick={() => toggleAll(allPreviews)}
+              aria-pressed={queueActive}
+              className="inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-gradient-to-r from-rose-500 to-indigo-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 sm:self-auto"
+            >
+              <span aria-hidden="true">{queueActive ? '⏹' : '▶'}</span>
+              {queueActive ? t('player.stopAll') : `${t('player.playAll')} (${allPreviews.length})`}
+            </button>
+          )}
+        </div>
 
         {loadError && (
           <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
