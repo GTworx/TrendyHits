@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Orchestrator Agent: runs one research agent per market (Global, Türkiye, Sweden, Germany, France, Italy, Spain),
+// Orchestrator Agent: runs one research agent per market (see lib/markets.mjs),
 // hands each result to the Formatter/Validator agent, adds artwork + audio previews (Media Enricher),
 // validates deterministically and writes public/data/trends.json.
 //
@@ -38,7 +38,7 @@ Türkiye'de şu an en çok dinlenen ${TARGET + 5} YERLİ (Türk sanatçı / Tür
   }
   return `${m.name} Music Trend Agent olarak WORKFLOW adım 2'deki (TÜRKİYE RESEARCH) yöntemi ${m.name} için uygula.
 Bugünün tarihi: ${today}. Güncel listeler: Spotify ${m.name} günlük listesi ve Apple Music ${m.name}.
-${m.name}'da şu an en çok dinlenen ${TARGET + 5} YERLİ (${m.local} sanatçı) parçayı popülerliğe göre sırala.
+Şu an ${m.name} listelerinde en çok dinlenen ${TARGET + 5} YERLİ (${m.local} sanatçı) parçayı popülerliğe göre sırala.
 Yabancı sanatçıların parçalarını ve sezonluk eski klasikleri (ör. yılbaşı şarkıları) alma; yerli sanatçının yabancı konuklu parçası olabilir.`;
 }
 

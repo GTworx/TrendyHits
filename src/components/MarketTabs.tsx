@@ -53,7 +53,7 @@ export function MarketTabs({ markets, selected, onSelect, playingMarket, isPlayi
       role="tablist"
       aria-label={t('lists.countries')}
       onKeyDown={onKeyDown}
-      className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0"
+      className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 py-1 sm:mx-0 sm:min-w-0 sm:flex-1 sm:flex-wrap sm:overflow-visible sm:px-0"
     >
       {markets.map((m) => {
         const active = m.id === selected;

@@ -24,7 +24,7 @@ function ensureSchema() {
     await sql!`
       DO $$ BEGIN
         ALTER TABLE tracks DROP CONSTRAINT IF EXISTS tracks_region_check;
-        ALTER TABLE tracks ADD CONSTRAINT tracks_region_check CHECK (region IN ('GLOBAL', 'TR', 'SE', 'DE', 'FR', 'IT', 'ES'));
+        ALTER TABLE tracks ADD CONSTRAINT tracks_region_check CHECK (region IN ('GLOBAL', 'TR', 'SE', 'DE', 'FR', 'IT', 'ES', 'GB', 'BR', 'JP', 'NG'));
       EXCEPTION WHEN duplicate_object THEN NULL;
       END $$`;
   })().catch((e) => {

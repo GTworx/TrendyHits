@@ -3,14 +3,16 @@ import { MARKETS, NOTE_LANGS } from './markets.mjs';
 
 const TR_MAP = { ç: 'c', Ç: 'c', ğ: 'g', Ğ: 'g', ı: 'i', İ: 'i', ö: 'o', Ö: 'o', ş: 's', Ş: 's', ü: 'u', Ü: 'u' };
 
+// Latin text slugs to a-z0-9 as before (so existing ids don't change); letters from other scripts
+// (Japanese, Cyrillic, …) are kept instead of being dropped, so non-Latin titles stay distinct.
 export function slugify(s) {
   return String(s)
     .replace(/[çÇğĞıİöÖşŞüÜ]/g, (c) => TR_MAP[c])
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
 }
 

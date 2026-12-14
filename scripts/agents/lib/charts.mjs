@@ -83,6 +83,10 @@ export const CHART_TOOLS = {
   fr: localTools('fr', 'FR'),
   it: localTools('it', 'IT'),
   es: localTools('es', 'ES'),
+  gb: localTools('gb', 'UK'),
+  br: localTools('br', 'BR'),
+  jp: localTools('jp', 'JP'),
+  ng: localTools('ng', 'NG'),
 };
 
 /** Runs every tool for a region in parallel; failures are reported but don't abort the run. */

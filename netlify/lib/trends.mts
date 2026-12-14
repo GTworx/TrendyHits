@@ -17,6 +17,10 @@ const REGIONS: Record<string, string> = {
   france_trends: 'FR',
   italy_trends: 'IT',
   spain_trends: 'ES',
+  uk_trends: 'GB',
+  brazil_trends: 'BR',
+  japan_trends: 'JP',
+  nigeria_trends: 'NG',
 };
 
 let cache: { at: number; tracks: Map<string, TrackRecord> } | null = null;

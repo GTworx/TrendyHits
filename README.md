@@ -14,7 +14,7 @@ Spec: [`prompt/TrendyHits 1.md`](prompt/TrendyHits%201.md), [`prompt/TrendyHits 
 Orchestrator (scripts/agents/orchestrator.mjs)
 ├── GlobalAgent ─┐  chart tools: Spotify Global (kworb), Billboard Hot 100, Apple Music US/UK
 ├── TRAgent ─────┤  chart tools: Spotify TR (kworb), Apple Music TR, YouTube TR trending
-├── SE/DE/FR/IT/ES Agents ┤  chart tools: Spotify <country> daily (kworb), Apple Music <country> — local artists only
+├── GB/SE/DE/FR/IT/ES/BR/JP/NG Agents ┤  chart tools: Spotify <country> daily (kworb), Apple Music <country> — local artists only
 │                │  (+ Google Search grounding when the Gemini key has quota; 3 markets at a time)
 ├── Validator ───┘  per market: spelling, dedupe, notes in tr/en/sv/de/fr/it/es, stable ids
 └── MediaAgent      iTunes Search: artwork + 30s preview + Apple Music link → public/data/trends.json
