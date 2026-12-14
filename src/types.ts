@@ -27,6 +27,10 @@ export interface TrendsData {
   france_trends?: Track[];
   italy_trends?: Track[];
   spain_trends?: Track[];
+  uk_trends?: Track[];
+  brazil_trends?: Track[];
+  japan_trends?: Track[];
+  nigeria_trends?: Track[];
 }
 
 export type LikesMap = Record<string, number>;
